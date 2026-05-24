@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>大冒險地圖</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #111;
+            --panel: #ecf0f1;
+            --text: #2c3e50;
+            --primary: #3498db;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+            --dark: #34495e;
+            --gold: #f39c12;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 開場封面 */
+        #cover {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('封面.png');
+            background-size: cover;
+            background-position: center;
+            z-index: 1000;
+            cursor: pointer;
+            transition: opacity 0.5s ease;
+            display: none; /* 透過 JS 控制顯示 */
+        }
+
+        /* 右上角 UI */
+        #top-right-ui {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 15px;
+            z-index: 50;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 10px;
+            align-items: center;
+            border: 1px solid var(--primary);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .btn-clear {
+            background: var(--danger);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .btn-clear:hover { background: #c0392b; }
+
+        /* 地圖容器與圖片 */
+        .map-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+
+        .map-img {
+            display: block;
+            max-width: 100vw;
+            max-height: 100vh;
+            width: auto;
+            height: auto;
+            user-select: none;
+        }
+
+        /* 透明熱區 */
+        .hotspot {
+            position: absolute;
+            top: var(--t);
+            left: var(--l);
+            width: var(--w, 15%);
+            height: var(--h, 15%);
+            cursor: pointer;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0);
+            transition: background 0.3s, box-shadow 0.3s;
+            text-decoration: none;
+        }
+        .hotspot:hover {
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
+        }
+
+        /* 已通關印章 */
+        .stamp {
+            position: absolute;
+            top: -15px;
+            right: -15px;
+            width: 40px;
+            height: 40px;
+            background: var(--success);
+            color: white;
+            border-radius: 50%;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+            border: 3px solid white;
+            transform: rotate(15deg);
+            pointer-events: none;
+        }
+        .hotspot.completed .stamp {
+            display: flex;
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: var(--panel);
+            width: 90%;
+            max-width: 600px;
+            border-radius: 15px;
+            padding: 30px;
+            position: relative;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px; right: 15px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--dark);
+            background: none;
+            border: none;
+        }
+
+        /* Modal Inner - Gate Puzzle */
+        .puzzle-area {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 40px;
+            padding: 20px;
+            background: #bdc3c7;
+            border-radius: 10px;
+            border: 4px solid var(--dark);
+        }
+
+        .slot {
+            width: 80px;
+            height: 80px;
+            background: rgba(0,0,0,0.1);
+            border: 3px dashed var(--dark);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .slot::after {
+            content: attr(data-label);
+            position: absolute;
+            bottom: -25px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: var(--dark);
+            width: 100px;
+            text-align: center;
+        }
+
+        .slot.filled {
+            border-style: solid;
+            border-color: var(--success);
+        }
+
+        .inventory {
+            min-height: 120px;
+            background: white;
+            border: 2px solid var(--primary);
+            border-radius: 10px;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .cert-item {
+            width: 70px;
+            height: 70px;
+            background: var(--gold);
+            border: 2px solid #e67e22;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            position: relative;
+            z-index: 10;
+        }
+
+        .cert-item:active { cursor: grabbing; }
+
+        .slot .cert-item {
+            cursor: default;
+            box-shadow: none;
+            width: 74px; height: 74px;
+        }
+
+        /* Animations */
+        @keyframes shakeError {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); background: var(--danger); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .shake-error { animation: shakeError 0.3s; }
+
+        /* Win Screen */
+        #win-screen {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        #win-screen h1 { color: var(--gold); font-size: 3rem; margin-bottom: 20px; }
+        .time-display { font-size: 1.5rem; margin-bottom: 30px; font-weight: bold; color: var(--success); }
+
+        .btn-gate {
+            background: var(--gold);
+            color: #fff;
+            border: 2px solid #e67e22;
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: 0.3s;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            box-shadow: 0 4px 0 #e67e22;
+            margin-bottom: 10px;
+        }
+        .btn-gate:active { transform: translateY(4px); box-shadow: none; }
+
+    </style>
+</head>
+<body>
+
+<!-- 封面 -->
+<div id="cover" onclick="hideCover()"></div>
+
+<!-- 右上角 UI -->
+<div id="top-right-ui">
+    <div style="font-size: 1.2rem; font-weight: bold; color: var(--warning);">持有 <span id="cert-count">0</span> / 3</div>
+    <button class="btn-clear" onclick="clearProgress()">🔄 清除進度</button>
+</div>
+
+<!-- 大地圖 -->
+<div class="map-wrapper" id="main-map">
+    <img src="遊戲大地圖.png" class="map-img" alt="遊戲大地圖">
+    
+    <!-- 熱區座標 -->
+    <!-- 關卡 1：歷代閣(朝代區) -->
+    <a href="../示範1_朝代配對/index.html" class="hotspot" id="hs-dynasty" style="--t: 10%; --l: 19%; --w: 15%; --h: 15%;" title="歷代閣(朝代區)">
+        <div class="stamp">✓</div>
+    </a>
+    <!-- 關卡 2：妙筆林(成語區) -->
+    <a href="../示範2_成語填字/index.html" class="hotspot" id="hs-idiom" style="--t: 12%; --l: 69%; --w: 15%; --h: 15%;" title="妙筆林(成語區)">
+        <div class="stamp">✓</div>
+    </a>
+    <!-- 關卡 3：萬妖谷(怪獸區) -->
+    <a href="../示範3_打怪RPG/index.html" class="hotspot" id="hs-warrior" style="--t: 73%; --l: 57%; --w: 15%; --h: 15%;" title="萬妖谷(怪獸區)">
+        <div class="stamp">✓</div>
+    </a>
+    <!-- 中央大門：聖殿門(中央大門) -->
+    <div class="hotspot" id="hs-gate" style="--t: 48%; --l: 40%; --w: 20%; --h: 20%;" onclick="openGateModal()" title="聖殿門(中央大門)"></div>
+</div>
+
+<!-- Gate Modal -->
+<div class="modal" id="gate-modal">
+    <div class="modal-content" id="modal-content">
+        <button class="close-btn" onclick="closeGateModal()">✖</button>
+        <h2 style="text-align: center; color: var(--dark); margin-top:0;">解開大門的封印</h2>
+        <p style="text-align: center; color: #7f8c8d; margin-bottom: 20px;">請將對應的憑證拖曳至凹槽中</p>
+        
+        <div class="puzzle-area">
+            <div class="slot" data-type="dynasty" data-label="朝代"></div>
+            <div class="slot" data-type="idiom" data-label="成語"></div>
+            <div class="slot" data-type="warrior" data-label="勇者"></div>
+        </div>
+
+        <div class="inventory" id="inventory">
+            <!-- 憑證會在這裡產生 -->
+        </div>
+    </div>
+    
+    <!-- Win Screen -->
+    <div class="modal-content" id="win-screen">
+        <h1>🏆 冒險完成！</h1>
+        <div style="font-size: 5rem; margin-bottom: 10px; text-align: center;">🌟</div>
+        <p style="text-align: center;">你已成功解開大門，完成這場偉大的冒險！</p>
+        <div class="time-display" style="text-align: center;">總計時長：<span id="time-text">00 分 00 秒</span></div>
+        <div style="text-align: center;">
+            <button class="btn-gate" onclick="clearProgress()" style="font-size: 1.2rem; padding: 10px 20px;">再次冒險</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let holds = { dynasty: false, idiom: false, warrior: false };
+    let filledSlots = 0;
+
+    window.onload = () => {
+        // 處理封面邏輯
+        const cover = document.getElementById('cover');
+        if (!sessionStorage.getItem('seen_cover')) {
+            cover.style.display = 'block';
+        }
+
+        // 記錄開始時間
+        if (!localStorage.getItem('adventure_start')) {
+            localStorage.setItem('adventure_start', Date.now());
+        }
+
+        // 讀取進度
+        holds.dynasty = localStorage.getItem('cert_dynasty') === '1';
+        holds.idiom = localStorage.getItem('cert_idiom') === '1';
+        holds.warrior = localStorage.getItem('cert_warrior') === '1';
+
+        let count = 0;
+        if (holds.dynasty) { document.getElementById('hs-dynasty').classList.add('completed'); count++; }
+        if (holds.idiom) { document.getElementById('hs-idiom').classList.add('completed'); count++; }
+        if (holds.warrior) { document.getElementById('hs-warrior').classList.add('completed'); count++; }
+        
+        document.getElementById('cert-count').textContent = count;
+    };
+
+    function hideCover() {
+        const cover = document.getElementById('cover');
+        cover.style.opacity = '0';
+        sessionStorage.setItem('seen_cover', '1');
+        setTimeout(() => { cover.style.display = 'none'; }, 500);
+    }
+
+    function clearProgress() {
+        if(confirm('確定要清除所有進度並重新開始嗎？')) {
+            localStorage.removeItem('adventure_start');
+            localStorage.removeItem('cert_dynasty');
+            localStorage.removeItem('cert_idiom');
+            localStorage.removeItem('cert_warrior');
+            sessionStorage.removeItem('seen_cover');
+            location.reload();
+        }
+    }
+
+    function openGateModal() {
+        document.getElementById('gate-modal').style.display = 'flex';
+        document.getElementById('modal-content').style.display = 'block';
+        document.getElementById('win-screen').style.display = 'none';
+        
+        // 重置拼圖區
+        document.querySelectorAll('.slot').forEach(s => {
+            s.innerHTML = '';
+            s.classList.remove('filled');
+        });
+        filledSlots = 0;
+
+        // 生成背包憑證
+        const inv = document.getElementById('inventory');
+        inv.innerHTML = '';
+        if (holds.dynasty) inv.appendChild(createCertItem('dynasty', '🎴'));
+        if (holds.idiom) inv.appendChild(createCertItem('idiom', '📝'));
+        if (holds.warrior) inv.appendChild(createCertItem('warrior', '⚔️'));
+        
+        if(inv.children.length === 0) {
+            inv.innerHTML = '<span style="color:#aaa;">背包空空如也，先去完成關卡吧！</span>';
+        }
+    }
+
+    function closeGateModal() {
+        document.getElementById('gate-modal').style.display = 'none';
+    }
+
+    function createCertItem(type, emoji) {
+        const item = document.createElement('div');
+        item.className = 'cert-item';
+        item.dataset.type = type;
+        item.textContent = emoji;
+        item.addEventListener('pointerdown', onPointerDown);
+        return item;
+    }
+
+    // --- 拖曳邏輯 ---
+    let activeItem = null;
+    let dragClone = null;
+    let startX, startY;
+    let initialLeft, initialTop;
+
+    function onPointerDown(e) {
+        e.preventDefault();
+        activeItem = this;
+        const rect = activeItem.getBoundingClientRect();
+        
+        activeItem.style.opacity = '0';
+        
+        dragClone = activeItem.cloneNode(true);
+        dragClone.style.opacity = '1';
+        dragClone.style.position = 'fixed';
+        dragClone.style.zIndex = '2000';
+        dragClone.style.margin = '0';
+        dragClone.style.left = rect.left + 'px';
+        dragClone.style.top = rect.top + 'px';
+        dragClone.style.width = rect.width + 'px';
+        dragClone.style.height = rect.height + 'px';
+        
+        document.body.appendChild(dragClone);
+
+        startX = e.clientX;
+        startY = e.clientY;
+        initialLeft = rect.left;
+        initialTop = rect.top;
+
+        document.addEventListener('pointermove', onPointerMove, {passive: false});
+        document.addEventListener('pointerup', onPointerUp);
+    }
+
+    function onPointerMove(e) {
+        if (!dragClone) return;
+        e.preventDefault();
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        dragClone.style.left = initialLeft + dx + 'px';
+        dragClone.style.top = initialTop + dy + 'px';
+    }
+
+    function onPointerUp(e) {
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+
+        if (!dragClone || !activeItem) return;
+
+        dragClone.style.display = 'none';
+        const elemBelow = document.elementFromPoint(e.clientX, e.clientY);
+        dragClone.style.display = 'flex';
+
+        const slot = elemBelow ? elemBelow.closest('.slot:not(.filled)') : null;
+
+        if (slot) {
+            const slotType = slot.dataset.type;
+            const itemType = activeItem.dataset.type;
+
+            if (slotType === itemType) {
+                // 正確
+                slot.appendChild(activeItem);
+                slot.classList.add('filled');
+                activeItem.style.opacity = '1';
+                activeItem.removeEventListener('pointerdown', onPointerDown);
+                
+                dragClone.remove();
+                dragClone = null;
+                activeItem = null;
+                
+                filledSlots++;
+                if (filledSlots === 3) {
+                    setTimeout(showWinScreen, 500);
+                }
+                return;
+            } else {
+                // 錯誤
+                playErrorShake();
+                return;
+            }
+        }
+        
+        // 沒對準，彈回
+        returnToOrigin();
+    }
+
+    function playErrorShake() {
+        dragClone.classList.add('shake-error');
+        setTimeout(() => {
+            dragClone.classList.remove('shake-error');
+            returnToOrigin();
+        }, 300);
+    }
+
+    function returnToOrigin() {
+        if (!dragClone || !activeItem) return;
+        dragClone.style.transition = 'all 0.2s ease-out';
+        const rect = activeItem.getBoundingClientRect();
+        dragClone.style.left = rect.left + 'px';
+        dragClone.style.top = rect.top + 'px';
+
+        setTimeout(() => {
+            if (dragClone) dragClone.remove();
+            if (activeItem) activeItem.style.opacity = '1';
+            dragClone = null;
+            activeItem = null;
+        }, 200);
+    }
+
+    // --- 通關畫面 ---
+    function showWinScreen() {
+        document.getElementById('modal-content').style.display = 'none';
+        document.getElementById('win-screen').style.display = 'block';
+        
+        const startTime = parseInt(localStorage.getItem('adventure_start')) || Date.now();
+        const diffMs = Date.now() - startTime;
+        const totalSec = Math.floor(diffMs / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        
+        document.getElementById('time-text').textContent = `${mins} 分 ${secs} 秒`;
+    }
+
+</script>
+</body>
+</html>

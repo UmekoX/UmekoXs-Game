@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>朝代配對小遊戲</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --gold: #d4af37;
+            --dark-gold: #b5952f;
+            --red: #8b0000;
+            --bright-red: #cc0000;
+            --beige: #f5f5dc;
+            --green: #2e8b57;
+            --text-light: #f4f4f4;
+            --text-dark: #2b2b2b;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Noto Serif TC', serif;
+            background-color: var(--bg-color);
+            color: var(--text-light);
+            background-image: url('data:image/svg+xml;utf8,<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h40v40H0V0zm20 20h20v20H20V20zM0 20h20v20H0V20zM20 0h20v20H20V0z" fill="%23222" fill-opacity="0.4" fill-rule="evenodd"/></svg>');
+        }
+
+        header {
+            text-align: center;
+            padding: 20px 0;
+            border-bottom: 2px solid var(--gold);
+            background: rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: var(--gold);
+            margin: 0 0 10px 0;
+            letter-spacing: 5px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+
+        .stats {
+            font-size: 1.2rem;
+            color: var(--beige);
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            padding: 0 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            min-height: calc(100vh - 150px);
+        }
+
+        /* 左側：朝代區 */
+        .left-col {
+            flex: 2;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            align-content: start;
+        }
+
+        .dynasty-card {
+            border: 2px solid var(--gold);
+            border-radius: 8px;
+            background: rgba(43, 43, 43, 0.8);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+
+        .dynasty-header {
+            background-color: var(--beige);
+            color: var(--text-dark);
+            text-align: center;
+            padding: 10px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-bottom: 2px solid var(--gold);
+        }
+
+        .drop-zone {
+            flex-grow: 1;
+            min-height: 150px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            transition: background-color 0.3s;
+        }
+
+        .drop-zone.drag-over {
+            background-color: rgba(212, 175, 55, 0.2);
+        }
+
+        /* 右側：事件區 */
+        .right-col {
+            flex: 1;
+            border-left: 2px dashed var(--dark-gold);
+            padding-left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            height: calc(100vh - 150px);
+            overflow-y: auto;
+        }
+
+        .event-card {
+            border: 2px solid var(--red);
+            background-color: #331a1a;
+            color: var(--beige);
+            padding: 12px;
+            border-radius: 6px;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.1rem;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            transition: transform 0.2s, background-color 0.3s, border-color 0.3s;
+        }
+
+        .event-card:hover {
+            transform: translateY(-2px);
+            background-color: #4a2525;
+        }
+
+        .event-card:active {
+            cursor: grabbing;
+        }
+
+        .event-card.dragging {
+            opacity: 0.5;
+            border-style: dashed;
+        }
+
+        .event-icon {
+            font-size: 1.5rem;
+        }
+
+        /* 已配對的事件卡樣式 (在朝代區內) */
+        .drop-zone .event-card {
+            cursor: default;
+            padding: 6px 8px;
+            font-size: 0.9rem;
+            background-color: rgba(46, 139, 87, 0.2);
+            border-color: var(--green);
+            color: #a8ffcc;
+        }
+        
+        .drop-zone .event-card .event-icon {
+            font-size: 1.2rem;
+        }
+
+        .drop-zone .event-card:hover {
+            transform: none;
+        }
+
+        /* 動畫 */
+        @keyframes shakeError {
+            0% { transform: translateX(0); background-color: var(--bright-red); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+
+        .shake-error {
+            animation: shakeError 0.3s ease-in-out;
+        }
+
+        @keyframes goldFlash {
+            0% { box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
+            50% { box-shadow: 0 0 50px rgba(212, 175, 55, 1); background-color: rgba(212, 175, 55, 0.3); }
+            100% { box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
+        }
+
+        .win-flash {
+            animation: goldFlash 2s ease-out;
+        }
+
+        /* 模態框 (過關畫面) */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: var(--bg-color);
+            border: 4px solid var(--gold);
+            padding: 40px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 0 30px var(--gold);
+            color: var(--beige);
+        }
+
+        .modal h2 {
+            color: var(--gold);
+            font-size: 2.5rem;
+            margin-top: 0;
+        }
+
+        .btn {
+            background-color: var(--red);
+            color: var(--beige);
+            border: 2px solid var(--gold);
+            padding: 10px 30px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 20px;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background-color: var(--bright-red);
+        }
+
+        .back-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: var(--beige);
+            text-decoration: none;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid var(--gold);
+            font-weight: bold;
+            transition: 0.3s;
+            z-index: 100;
+        }
+
+        .back-btn:hover {
+            background: var(--gold);
+            color: var(--bg-color);
+        }
+
+        /* 響應式設計 */
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+            .right-col {
+                border-left: none;
+                border-top: 2px dashed var(--dark-gold);
+                padding-left: 0;
+                padding-top: 20px;
+                height: auto;
+                flex-direction: row;
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                padding-bottom: 20px;
+            }
+            .event-card {
+                flex: 0 0 auto;
+                min-width: 150px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a href="../大冒險地圖/index.html" class="back-btn">← 回到大地圖</a>
+    <header>
+        <h1>朝代配對</h1>
+        <div class="stats">嘗試次數：<span id="attemptCount">0</span></div>
+    </header>
+
+    <div class="container">
+        <div class="left-col" id="dynastyGrid">
+            <!-- 朝代卡會生成在這裡 -->
+        </div>
+        <div class="right-col" id="eventsPanel">
+            <!-- 事件卡會生成在這裡 -->
+        </div>
+    </div>
+
+    <!-- 過關畫面 -->
+    <div class="modal" id="winModal">
+        <div class="modal-content">
+            <h2>🎉 挑戰成功！ 🎉</h2>
+            <p style="font-size: 1.5rem;">總嘗試次數：<span id="finalAttempts" style="color: var(--gold); font-size: 2rem; font-weight: bold;">0</span> 次</p>
+            <p id="evaluation" style="color: #aaa; margin-bottom: 20px;"></p>
+            <button class="btn" onclick="initGame()">再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        // 資料定義
+        const dynasties = [
+            { id: 1, name: "秦" },
+            { id: 2, name: "漢" },
+            { id: 3, name: "唐" },
+            { id: 4, name: "宋" },
+            { id: 5, name: "明" },
+            { id: 6, name: "清" }
+        ];
+
+        const allEvents = [
+            { id: 'e1', dynasty_id: 1, text: "統一六國", icon: "⚔️" },
+            { id: 'e2', dynasty_id: 1, text: "修築萬里長城", icon: "🧱" },
+            { id: 'e3', dynasty_id: 1, text: "焚書坑儒", icon: "🔥" },
+            { id: 'e4', dynasty_id: 2, text: "張騫通西域", icon: "🐪" },
+            { id: 'e5', dynasty_id: 2, text: "文景之治", icon: "📜" },
+            { id: 'e6', dynasty_id: 2, text: "罷黜百家獨尊儒術", icon: "📖" },
+            { id: 'e7', dynasty_id: 3, text: "貞觀之治", icon: "👑" },
+            { id: 'e8', dynasty_id: 3, text: "安史之亂", icon: "💥" },
+            { id: 'e9', dynasty_id: 3, text: "玄奘西行取經", icon: "🧘" },
+            { id: 'e10', dynasty_id: 4, text: "王安石變法", icon: "📜" },
+            { id: 'e11', dynasty_id: 4, text: "岳飛抗金", icon: "🗡️" },
+            { id: 'e12', dynasty_id: 5, text: "鄭和下西洋", icon: "⛵" },
+            { id: 'e13', dynasty_id: 5, text: "永樂大典編成", icon: "📚" },
+            { id: 'e14', dynasty_id: 6, text: "鴉片戰爭", icon: "💣" },
+            { id: 'e15', dynasty_id: 6, text: "康熙盛世", icon: "🌅" },
+            { id: 'e16', dynasty_id: 6, text: "辛亥革命終結", icon: "🏛️" }
+        ];
+
+        // 狀態變數
+        let attempts = 0;
+        let correctPlacements = 0;
+        const totalEvents = allEvents.length;
+
+        // DOM 元素
+        const dynastyGrid = document.getElementById('dynastyGrid');
+        const eventsPanel = document.getElementById('eventsPanel');
+        const attemptCountEl = document.getElementById('attemptCount');
+        const winModal = document.getElementById('winModal');
+
+        // 洗牌函數 (Fisher-Yates)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 初始化遊戲
+        function initGame() {
+            attempts = 0;
+            correctPlacements = 0;
+            updateAttempts();
+            winModal.style.display = 'none';
+            document.body.classList.remove('win-flash');
+            
+            // 清空畫面
+            dynastyGrid.innerHTML = '';
+            eventsPanel.innerHTML = '';
+
+            // 生成朝代格
+            dynasties.forEach(dynasty => {
+                const dCard = document.createElement('div');
+                dCard.className = 'dynasty-card';
+                
+                const dHeader = document.createElement('div');
+                dHeader.className = 'dynasty-header';
+                dHeader.textContent = dynasty.name;
+
+                const dropZone = document.createElement('div');
+                dropZone.className = 'drop-zone';
+                dropZone.dataset.dynastyId = dynasty.id;
+
+                // 註冊掉落事件
+                dropZone.addEventListener('dragover', handleDragOver);
+                dropZone.addEventListener('dragleave', handleDragLeave);
+                dropZone.addEventListener('drop', handleDrop);
+
+                dCard.appendChild(dHeader);
+                dCard.appendChild(dropZone);
+                dynastyGrid.appendChild(dCard);
+            });
+
+            // 生成並打亂事件卡
+            const shuffledEvents = shuffleArray([...allEvents]);
+            shuffledEvents.forEach(evt => {
+                const eCard = document.createElement('div');
+                eCard.className = 'event-card';
+                eCard.draggable = true;
+                eCard.id = evt.id;
+                eCard.dataset.dynastyId = evt.dynasty_id;
+
+                eCard.innerHTML = `<span class="event-icon">${evt.icon}</span><span class="event-text">${evt.text}</span>`;
+
+                // 註冊拖曳事件
+                eCard.addEventListener('dragstart', handleDragStart);
+                eCard.addEventListener('dragend', handleDragEnd);
+
+                eventsPanel.appendChild(eCard);
+            });
+        }
+
+        // 更新嘗試次數
+        function updateAttempts() {
+            attemptCountEl.textContent = attempts;
+        }
+
+        // 拖曳處理函數
+        let draggedElement = null;
+
+        function handleDragStart(e) {
+            draggedElement = this;
+            this.classList.add('dragging');
+            e.dataTransfer.setData('text/plain', this.id);
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleDragEnd(e) {
+            this.classList.remove('dragging');
+            draggedElement = null;
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); // 允許 drop
+            e.dataTransfer.dropEffect = 'move';
+            this.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            this.classList.remove('drag-over');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            this.classList.remove('drag-over');
+            
+            if (!draggedElement) return;
+
+            attempts++;
+            updateAttempts();
+
+            const targetDynastyId = parseInt(this.dataset.dynastyId);
+            const cardDynastyId = parseInt(draggedElement.dataset.dynastyId);
+
+            if (targetDynastyId === cardDynastyId) {
+                // 配對正確
+                this.appendChild(draggedElement);
+                draggedElement.draggable = false; // 鎖定
+                correctPlacements++;
+                checkWin();
+            } else {
+                // 配對錯誤
+                const originalCard = draggedElement;
+                originalCard.classList.add('shake-error');
+                
+                // 動畫結束後移除 class
+                setTimeout(() => {
+                    originalCard.classList.remove('shake-error');
+                }, 300);
+            }
+        }
+
+        // 檢查是否過關
+        function checkWin() {
+            if (correctPlacements === totalEvents) {
+                // 儲存憑證到 localStorage
+                localStorage.setItem('cert_dynasty', '1');
+                
+                document.body.classList.add('win-flash');
+                setTimeout(() => {
+                    document.getElementById('finalAttempts').textContent = attempts;
+                    
+                    let evalText = "";
+                    if(attempts === totalEvents) {
+                        evalText = "太神了！完全命中，歷史大師！🏆";
+                    } else if (attempts <= totalEvents + 3) {
+                        evalText = "非常優秀！歷史功底深厚！⭐";
+                    } else {
+                        evalText = "不錯喔！多練習會更熟悉！👍";
+                    }
+                    document.getElementById('evaluation').textContent = evalText;
+
+                    winModal.style.display = 'flex';
+                }, 1000);
+            }
+        }
+
+        // 啟動遊戲
+        window.addEventListener('DOMContentLoaded', initGame);
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>打怪 RPG 進階版</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #1e1e24;
+            --panel-bg: #2b2b36;
+            --primary: #4a90e2;
+            --danger: #e74c3c;
+            --success: #2ecc71;
+            --warning: #f1c40f;
+            --text-light: #f5f6fa;
+            --wood-bg: #8b5a2b;
+            --wood-border: #5c3a21;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 600px;
+            height: 100%;
+            max-height: 900px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            background: #111;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        /* 頂部狀態列 */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px 20px;
+            background: rgba(0,0,0,0.6);
+            border-bottom: 2px solid #333;
+            z-index: 10;
+        }
+
+        .level-text { font-weight: bold; font-size: 1.2rem; color: var(--primary); }
+        .coin-counter { font-size: 1.2rem; font-weight: bold; color: var(--warning); display: flex; align-items: center; gap: 5px; }
+        
+        .coin-bounce { animation: bounce 0.3s ease-out; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px) scale(1.2); } }
+
+        /* 畫面區域共用 */
+        .screen {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            position: relative;
+        }
+        .screen.active { display: flex; }
+
+        /* --- Loading 畫面 --- */
+        #loading-screen { justify-content: center; align-items: center; }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 5px solid rgba(255,255,255,0.1);
+            border-top: 5px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* --- 戰鬥畫面 --- */
+        #battle-screen {
+            background: linear-gradient(180deg, #2c3e50 0%, #1a252f 100%);
+            padding: 20px;
+            overflow-y: auto;
+        }
+        
+        .battle-arena { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; flex: 1; padding: 20px 10px; }
+        
+        .entity { display: flex; flex-direction: column; align-items: center; width: 45%; }
+        .sprite { font-size: 4rem; margin-bottom: 10px; transition: transform 0.2s; position: relative; }
+        .entity-name { font-weight: bold; margin-bottom: 5px; text-shadow: 1px 1px 2px #000; }
+        
+        /* 血條 */
+        .hp-bar-bg { width: 100%; height: 15px; background: #333; border: 2px solid #000; border-radius: 10px; overflow: hidden; position: relative; }
+        .hp-bar-fill { height: 100%; background: var(--success); width: 100%; transition: width 0.3s, background-color 0.3s; }
+        .hp-text { position: absolute; width: 100%; text-align: center; top: -1px; font-size: 0.7rem; font-weight: bold; text-shadow: 1px 1px 1px #000; }
+        
+        .hp-warning .hp-bar-fill { background: var(--warning); }
+        .hp-danger .hp-bar-fill { background: var(--danger); animation: pulse-bg 1s infinite; }
+        @keyframes pulse-bg { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        /* 題目區 */
+        .question-box {
+            background: var(--panel-bg);
+            border: 2px solid var(--primary);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            position: relative;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        .question-text { font-size: 1.1rem; line-height: 1.4; margin-bottom: 15px; min-height: 60px; }
+        
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .option-btn {
+            background: #34495e; color: #fff; border: 2px solid #2c3e50; border-radius: 8px;
+            padding: 12px; font-size: 1rem; cursor: pointer; transition: all 0.2s;
+            font-family: inherit; word-break: break-word; text-align: left;
+        }
+        .option-btn:hover:not(:disabled) { background: #415b76; border-color: var(--primary); transform: translateY(-2px); }
+        .option-btn:active:not(:disabled) { transform: translateY(0); }
+        .option-btn:disabled { opacity: 0.8; cursor: not-allowed; }
+        
+        .option-btn.correct { background: var(--success); border-color: #27ae60; }
+        .option-btn.wrong { background: var(--danger); border-color: #c0392b; }
+
+        /* 背包按鈕 */
+        .bag-btn {
+            position: absolute; bottom: 20px; left: 20px;
+            background: #8e44ad; color: white; border: 2px solid #6c3483;
+            border-radius: 50%; width: 50px; height: 50px; font-size: 1.5rem;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            z-index: 20; transition: transform 0.2s;
+        }
+        .bag-btn:hover { transform: scale(1.1); }
+
+        /* --- 商店畫面 --- */
+        #shop-screen {
+            background: var(--wood-bg);
+            padding: 20px; align-items: center;
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(0,0,0,0.05) 10px, rgba(0,0,0,0.05) 20px);
+        }
+        .shop-title { font-size: 2rem; color: #fff; text-shadow: 2px 2px 0 #000; margin: 20px 0; }
+        .shop-items { display: flex; flex-direction: column; gap: 15px; width: 100%; max-width: 400px; }
+        .shop-item {
+            background: rgba(0,0,0,0.6); border: 2px solid var(--wood-border); border-radius: 10px;
+            padding: 15px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .item-info { display: flex; align-items: center; gap: 15px; }
+        .item-icon { font-size: 2rem; }
+        .item-details { display: flex; flex-direction: column; }
+        .item-name { font-weight: bold; font-size: 1.1rem; color: var(--warning); margin-bottom: 5px; }
+        .item-desc { font-size: 0.8rem; color: #ccc; }
+        .buy-btn {
+            background: var(--primary); color: white; border: none; padding: 10px 15px;
+            border-radius: 5px; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        .buy-btn:hover:not(:disabled) { background: #3498db; }
+        .buy-btn:disabled { background: #555; color: #888; cursor: not-allowed; }
+        .next-level-btn {
+            margin-top: 30px; background: var(--success); color: white; border: 2px solid #27ae60;
+            padding: 15px 40px; font-size: 1.2rem; border-radius: 8px; cursor: pointer; font-weight: bold;
+            box-shadow: 0 4px 0 #27ae60;
+        }
+        .next-level-btn:active { transform: translateY(4px); box-shadow: none; }
+
+        /* --- 模態框共用 --- */
+        .modal-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; z-index: 100;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-box { background: var(--panel-bg); border: 2px solid var(--primary); border-radius: 10px; padding: 20px; width: 80%; max-width: 400px; text-align: center; }
+        
+        /* 背包模態框 */
+        .inventory-list { text-align: left; margin: 20px 0; }
+        .inventory-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #444; }
+        .use-btn { background: var(--success); color: white; border: none; padding: 5px 15px; border-radius: 5px; cursor: pointer; }
+        .use-btn:disabled { background: #555; cursor: not-allowed; }
+
+        /* 通用按鈕 */
+        .action-btn { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; margin-top: 15px; font-size: 1rem; }
+
+        /* --- 動畫與特效 --- */
+        .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-2px, 0, 0); } 20%, 80% { transform: translate3d(4px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-6px, 0, 0); } 40%, 60% { transform: translate3d(6px, 0, 0); } }
+        
+        .flash-green { animation: flashG 0.2s; }
+        @keyframes flashG { 0%, 100% { background-color: var(--panel-bg); } 50% { background-color: rgba(46, 204, 113, 0.5); } }
+
+        .flash-red { animation: flashR 0.3s; }
+        @keyframes flashR { 0%, 100% { background-color: var(--panel-bg); } 50% { background-color: rgba(231, 76, 60, 0.6); } }
+
+        .crit-text {
+            position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%);
+            color: var(--danger); font-family: 'Press Start 2P', monospace; font-size: 1.5rem;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff;
+            opacity: 0; pointer-events: none; z-index: 50; animation: floatUp 1s ease-out;
+        }
+        @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, -10%); } 100% { opacity: 0; transform: translate(-50%, -100%); } }
+
+        /* Game Over */
+        #gameover-screen { background: var(--danger); color: white; justify-content: center; align-items: center; text-align: center; }
+        #gameover-screen h1 { font-size: 3rem; margin-bottom: 10px; text-shadow: 3px 3px 0 #000; }
+
+        /* Win Screen */
+        #win-screen { background: var(--primary); color: white; justify-content: center; align-items: center; text-align: center; }
+        #win-screen h1 { font-size: 2.5rem; margin-bottom: 20px; text-shadow: 3px 3px 0 #000; color: var(--warning); }
+        .stats-box { background: rgba(0,0,0,0.5); padding: 20px; border-radius: 10px; font-size: 1.2rem; line-height: 2; margin-bottom: 30px; text-align: left; }
+
+        .damage-text {
+            position: absolute; color: red; font-weight: bold; font-size: 1.5rem;
+            animation: dmgFloat 1s forwards; pointer-events: none; z-index: 60;
+        }
+        @keyframes dmgFloat { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-40px); } }
+
+        .back-btn {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: var(--text-light);
+            text-decoration: none;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid var(--primary);
+            font-family: 'Noto Sans TC', sans-serif;
+            font-weight: bold;
+            transition: 0.3s;
+            z-index: 200;
+        }
+        .back-btn:hover {
+            background: var(--primary);
+        }
+
+    </style>
+</head>
+<body>
+<a href="../大冒險地圖/index.html" class="back-btn">← 回到大地圖</a>
+<div id="game-container">
+    <!-- Header -->
+    <div class="header">
+        <div class="level-text">關卡 <span id="level-display">1/5</span></div>
+        <div class="coin-counter" id="coin-counter">💰 <span>0</span></div>
+    </div>
+
+    <!-- 1. Loading Screen -->
+    <div id="loading-screen" class="screen active">
+        <div class="spinner"></div>
+        <h2>讀取題庫中...</h2>
+    </div>
+
+    <!-- 2. Battle Screen -->
+    <div id="battle-screen" class="screen">
+        <div class="battle-arena">
+            <!-- Player -->
+            <div class="entity" id="player-entity">
+                <div class="sprite">🧙</div>
+                <div class="entity-name">我方</div>
+                <div class="hp-bar-bg" id="player-hp-bg">
+                    <div class="hp-bar-fill" id="player-hp-fill"></div>
+                    <div class="hp-text" id="player-hp-text">100/100</div>
+                </div>
+            </div>
+            
+            <div style="font-size: 1.5rem; font-weight: bold; color: #888;">VS</div>
+
+            <!-- Monster -->
+            <div class="entity" id="monster-entity">
+                <div class="sprite" id="monster-sprite">🐺</div>
+                <div class="entity-name" id="monster-name">二哈</div>
+                <div class="hp-bar-bg" id="monster-hp-bg">
+                    <div class="hp-bar-fill" id="monster-hp-fill"></div>
+                    <div class="hp-text" id="monster-hp-text">100/100</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="question-box" id="question-box">
+            <div class="question-text" id="question-text">準備戰鬥！</div>
+            <div class="options-grid" id="options-grid">
+                <!-- 選項按鈕會在此生成 -->
+            </div>
+        </div>
+
+        <!-- 背包按鈕 -->
+        <button class="bag-btn" onclick="openInventory()">🎒</button>
+    </div>
+
+    <!-- 3. Shop Screen -->
+    <div id="shop-screen" class="screen">
+        <h2 class="shop-title">神秘商店</h2>
+        <div class="shop-items">
+            <div class="shop-item">
+                <div class="item-info">
+                    <span class="item-icon">🧪</span>
+                    <div class="item-details">
+                        <span class="item-name">紅藥水</span>
+                        <span class="item-desc">回復 50 HP</span>
+                    </div>
+                </div>
+                <button class="buy-btn" onclick="buyItem('potion', 30)">30 💰</button>
+            </div>
+            <div class="shop-item">
+                <div class="item-info">
+                    <span class="item-icon">💎</span>
+                    <div class="item-details">
+                        <span class="item-name">攻擊水晶</span>
+                        <span class="item-desc">下題答對暴擊(-50HP)</span>
+                    </div>
+                </div>
+                <button class="buy-btn" onclick="buyItem('crit', 40)">40 💰</button>
+            </div>
+            <div class="shop-item">
+                <div class="item-info">
+                    <span class="item-icon">🛡</span>
+                    <div class="item-details">
+                        <span class="item-name">救命符</span>
+                        <span class="item-desc">HP歸零時滿血復活至1</span>
+                    </div>
+                </div>
+                <button class="buy-btn" onclick="buyItem('revive', 80)">80 💰</button>
+            </div>
+        </div>
+        <button class="next-level-btn" onclick="startNextLevel()">繼續前進 ➔</button>
+    </div>
+
+    <!-- 4. Game Over Screen -->
+    <div id="gameover-screen" class="screen">
+        <h1>YOU DIED</h1>
+        <p style="margin-bottom: 20px; font-size: 1.2rem;">魔法師倒下了...</p>
+        <button class="next-level-btn" style="background:#333; border-color:#111; margin-top:0;" onclick="location.reload()">重新開始</button>
+    </div>
+
+    <!-- 5. Win Screen -->
+    <div id="win-screen" class="screen">
+        <h1>🎉 通關成功 🎉</h1>
+        <div class="sprite" style="font-size: 5rem; margin-bottom: 10px;">🧙</div>
+        <div class="stats-box">
+            <div>✅ 答對題數：<span id="win-corrects" style="color:var(--success); font-weight:bold;">0</span></div>
+            <div>💰 剩餘金幣：<span id="win-coins" style="color:var(--warning); font-weight:bold;">0</span></div>
+            <div>🧪 使用藥水：<span id="win-potions" style="font-weight:bold;">0</span></div>
+        </div>
+        <button class="next-level-btn" style="background:#fff; color:var(--primary); margin-top:0;" onclick="location.reload()">再玩一次</button>
+    </div>
+
+    <!-- Modals -->
+    <!-- 背包 Modal -->
+    <div class="modal-overlay" id="inventory-modal">
+        <div class="modal-box">
+            <h2 style="margin-top:0; color:var(--primary);">🎒 背包</h2>
+            <div class="inventory-list">
+                <div class="inventory-item">
+                    <span>🧪 紅藥水 (x<span id="inv-potion-count">0</span>)</span>
+                    <button class="use-btn" id="btn-use-potion" onclick="usePotion()">使用</button>
+                </div>
+                <div class="inventory-item">
+                    <span>💎 攻擊水晶 (x<span id="inv-crit-count">0</span>)</span>
+                    <span style="font-size:0.8rem; color:#888;">戰鬥自動生效</span>
+                </div>
+                <div class="inventory-item">
+                    <span>🛡 救命符 (x<span id="inv-revive-count">0</span>)</span>
+                    <span style="font-size:0.8rem; color:#888;">死亡自動生效</span>
+                </div>
+            </div>
+            <button class="action-btn" onclick="closeInventory()">關閉</button>
+        </div>
+    </div>
+    
+    <!-- 提示 Modal -->
+    <div class="modal-overlay" id="alert-modal" style="z-index: 200;">
+        <div class="modal-box">
+            <h3 id="alert-title" style="margin-top:0;">提示</h3>
+            <p id="alert-msg"></p>
+            <button class="action-btn" onclick="closeAlert()">確定</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- 資料設定 ---
+const MONSTERS = [
+    { name: "二哈", sprite: "🐺", hp: 100 },
+    { name: "毒蠍", sprite: "🦂", hp: 100 },
+    { name: "紅鬼", sprite: "👹", hp: 100 },
+    { name: "小龍", sprite: "🐲", hp: 100 },
+    { name: "魔王", sprite: "👑", hp: 100 }
+];
+
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ8GBbSsK-Orzi5eQtOPH7h0PyjUvEjJHJqFTSqnIhreL2InULl97dnQopU2okJxfneQvlLlCFPDhD7/pub?output=csv";
+
+// Fallback 題庫 (直接內建您的日檢題庫)
+const FALLBACK_QUESTIONS = [
+    { q: "社会活動に参加することで、人脈を広げることができた。", a: "じんみゃく", w: ["じんまく", "にんみゃく", "にんまく"] },
+    { q: "鈴木さんは指摘がいつも的確で、本当に賢い人だと思う。", a: "かしこい", w: ["するどい", "すごい", "えらい"] },
+    { q: "文化の違いが食生活に顕著に現れている。", a: "けんちょ", w: ["げんちょ", "けんしょ", "げんしょ"] },
+    { q: "相談の内容は多岐にわたった。", a: "たき", w: ["たじ", "たぎ", "たし"] },
+    { q: "その風習は、今はもう廃れてしまった。", a: "すたれて", w: ["くずれて", "かすれて", "つぶれて"] },
+    { q: "家賃の相場は地域によって違う。", a: "そうば", w: ["あいば", "あいじょう", "そうじょう"] },
+    { q: "去年より利益がわずかに増えた。", a: "りえき", w: ["りし", "りそく", "りじゅん"] },
+    { q: "橋本選手の活躍で、なんとかピンチを逃れた。", a: "のがれた", w: ["はなれた", "それた", "まぬがれた"] },
+    { q: "子どものおもちゃは、安全性を考慮して選ぶようにしている。", a: "こうりょ", w: ["こうろ", "こうろう", "こうりょう"] },
+    { q: "この辺りは視界を遮る物が何もない。", a: "さえぎる", w: ["さまたげる", "せばめる", "へだてる"] },
+    { q: "この説は科学的な根拠に乏しい。", a: "こんきょ", w: ["こんしょ", "こんじょ", "こんぎょ"] },
+    { q: "何事も初めが肝心だ。", a: "かんじん", w: ["たんしん", "かんしん", "たんじん"] },
+    { q: "私はこの土地で定職に就き、生活の（ ）を築いた。", a: "基盤", w: ["根拠", "根源", "基地"] },
+    { q: "議論は難航すると思ったが、すぐに意見がまとまり、（ ）結論が出た。", a: "すんなり", w: ["うっとり", "ふんわり", "こっそり"] },
+    { q: "さっき駅前で佐藤さんを（ ）んですが、今、海外にいるはずなのに変ですね。", a: "見かけた", w: ["見合わせた", "見過ごした", "見違えた"] },
+    { q: "市長の責任ある行動が住民の不安を（ ）し、行政に対する期待が一気に高まった。", a: "一掃", w: ["追放", "削除", "排出"] },
+    { q: "十分に煮た野菜は味が（ ）柔らかく、とてもおいしかった。", a: "染みて", w: ["溶けて", "潤って", "沈んで"] },
+    { q: "このテーブルは私が子どものころから使っているので、（ ）があって捨てられない。", a: "愛着", w: ["心情", "好感", "熱意"] },
+    { q: "現社長は創立者から経営の（ ）を学んだ。", a: "ノウハウ", w: ["データベース", "ベテラン", "ライフワーク"] },
+    { q: "物置の隅で、ほこり（ ）になっている古い人形を見つけた。", a: "まみれ", w: ["ぐるみ", "がらみ", "ずくめ"] },
+    { q: "木村さんとは共通の趣味があるので、いつも会話が（ ）。", a: "弾む", w: ["舞う", "転がる", "跳ねる"] },
+    { q: "地域の（ ）に合った医療のシステムが求められている。", a: "実情", w: ["実況", "実権", "実在"] },
+    { q: "その選手は、十年に一人の（ ）だと言われている。", a: "逸材", w: ["玄人", "大家", "巨匠"] },
+    { q: "書類に（ ）があった場合、申請は受理されません。", a: "不備", w: ["不穏", "不当", "不順"] },
+    { q: "約 300 年前の絵画の（ ）が終わり、来月から公開される予定だ。", a: "修復", w: ["回復", "復旧", "復興"] },
+    { q: "経済だけでなく、法律にも詳しいのが彼の（ ）だ。", a: "強み", w: ["深み", "高み", "重み"] },
+    { q: "高橋さんにはかねがねお会いしたいと思っていました。", a: "以前から", w: ["直接", "ぜひ", "早く"] },
+    { q: "林さんはそれを故意に捨てたらしい。", a: "わざと", w: ["うっかり", "いやいや", "さっさと"] },
+    { q: "昨日、鈴木さんにおわびした。", a: "謝った", w: ["文句を言った", "お礼を言った", "断った"] },
+    { q: "中村さんの言葉からは強い意気込みが伝わってくる。", a: "意欲", w: ["敬意", "自信", "信頼"] }
+];
+
+// --- 狀態變數 ---
+let allQuestions = [];
+let usedQuestions = [];
+let currentQuestion = null;
+
+let player = {
+    maxHp: 100,
+    hp: 100,
+    coins: 0,
+    items: { potion: 0, crit: 0, revive: 0 },
+    stats: { correctAnswers: 0, potionsUsed: 0 }
+};
+
+let currentLevelIndex = 0;
+let monster = { hp: 100, maxHp: 100 };
+let isBattling = false;
+let isAnswerLocked = false; // 防止狂按
+
+// --- DOM 元素快取 ---
+const screens = {
+    loading: document.getElementById('loading-screen'),
+    battle: document.getElementById('battle-screen'),
+    shop: document.getElementById('shop-screen'),
+    gameover: document.getElementById('gameover-screen'),
+    win: document.getElementById('win-screen')
+};
+
+const ui = {
+    levelText: document.getElementById('level-display'),
+    coinText: document.querySelector('#coin-counter span'),
+    coinCounter: document.getElementById('coin-counter'),
+    
+    playerHpFill: document.getElementById('player-hp-fill'),
+    playerHpText: document.getElementById('player-hp-text'),
+    playerHpBg: document.getElementById('player-hp-bg'),
+    playerEntity: document.getElementById('player-entity'),
+    
+    monsterSprite: document.getElementById('monster-sprite'),
+    monsterName: document.getElementById('monster-name'),
+    monsterHpFill: document.getElementById('monster-hp-fill'),
+    monsterHpText: document.getElementById('monster-hp-text'),
+    monsterHpBg: document.getElementById('monster-hp-bg'),
+    monsterEntity: document.getElementById('monster-entity'),
+    
+    qBox: document.getElementById('question-box'),
+    qText: document.getElementById('question-text'),
+    optionsGrid: document.getElementById('options-grid')
+};
+
+// --- 初始化流程 ---
+window.onload = async () => {
+    showScreen('loading');
+    allQuestions = await fetchQuestions();
+    
+    if(allQuestions.length === 0) {
+        // 如果無法連線，直接使用我們內建好的日文題庫
+        allQuestions = [...FALLBACK_QUESTIONS];
+    }
+
+    startLevel(0);
+};
+
+// --- CSV 解析 ---
+async function fetchQuestions() {
+    try {
+        const res = await fetch(CSV_URL);
+        if(!res.ok) throw new Error("Network response was not ok");
+        const text = await res.text();
+        return parseCSV(text);
+    } catch(err) {
+        console.warn("Fetch failed, using fallback:", err);
+        return [...FALLBACK_QUESTIONS];
+    }
+}
+
+function parseCSV(text) {
+    const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+    const result = [];
+    if(lines.length < 2) return result; // 只有表頭或空
+    
+    for(let i=1; i<lines.length; i++) {
+        // 簡易切割 (支援欄位內無逗號的常規狀況，若需嚴謹可用 regex)
+        // 考慮到 Google Sheets 可能用雙引號包夾有逗號的字串，做簡易解析
+        let row = [];
+        let cur = '';
+        let inQuote = false;
+        for(let char of lines[i]) {
+            if(char === '"') inQuote = !inQuote;
+            else if(char === ',' && !inQuote) { row.push(cur.trim()); cur = ''; }
+            else cur += char;
+        }
+        row.push(cur.trim());
+
+        if(row.length >= 2 && row[0] && row[1]) {
+            let wrongs = [];
+            for(let j=2; j<row.length; j++) {
+                if(row[j] !== "") wrongs.push(row[j]);
+            }
+            result.push({ q: row[0], a: row[1], w: wrongs });
+        }
+    }
+    return result;
+}
+
+// --- 畫面控制 ---
+function showScreen(name) {
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    if(screens[name]) screens[name].classList.add('active');
+}
+
+// --- 更新 UI ---
+function updateUI() {
+    ui.coinText.textContent = player.coins;
+    
+    // Player HP
+    ui.playerHpText.textContent = `${player.hp}/${player.maxHp}`;
+    let pPct = (player.hp / player.maxHp) * 100;
+    ui.playerHpFill.style.width = `${Math.max(0, pPct)}%`;
+    ui.playerHpBg.className = 'hp-bar-bg';
+    if(pPct <= 20) ui.playerHpBg.classList.add('hp-danger');
+    else if(pPct <= 50) ui.playerHpBg.classList.add('hp-warning');
+
+    // Monster HP
+    ui.monsterHpText.textContent = `${monster.hp}/${monster.maxHp}`;
+    let mPct = (monster.hp / monster.maxHp) * 100;
+    ui.monsterHpFill.style.width = `${Math.max(0, mPct)}%`;
+    ui.monsterHpBg.className = 'hp-bar-bg';
+    if(mPct <= 20) ui.monsterHpBg.classList.add('hp-danger');
+    else if(mPct <= 50) ui.monsterHpBg.classList.add('hp-warning');
+}
+
+function addCoins(amount) {
+    player.coins += amount;
+    ui.coinCounter.classList.remove('coin-bounce');
+    void ui.coinCounter.offsetWidth; // trigger reflow
+    ui.coinCounter.classList.add('coin-bounce');
+    updateUI();
+}
+
+function showDamageText(targetElement, text, isHeal = false) {
+    const rect = targetElement.getBoundingClientRect();
+    const dmg = document.createElement('div');
+    dmg.className = 'damage-text';
+    dmg.textContent = text;
+    dmg.style.left = `${rect.left + rect.width/2 - 20}px`;
+    dmg.style.top = `${rect.top}px`;
+    if(isHeal) {
+        dmg.style.color = '#2ecc71';
+    }
+    document.body.appendChild(dmg);
+    setTimeout(() => dmg.remove(), 1000);
+}
+
+// --- 遊戲邏輯 ---
+function startLevel(index) {
+    currentLevelIndex = index;
+    ui.levelText.textContent = `${index + 1}/5`;
+    
+    const mData = MONSTERS[index];
+    monster.maxHp = mData.hp;
+    monster.hp = mData.hp;
+    
+    ui.monsterSprite.textContent = mData.sprite;
+    ui.monsterName.textContent = mData.name;
+    
+    isBattling = true;
+    updateUI();
+    showScreen('battle');
+    nextQuestion();
+}
+
+function nextQuestion() {
+    if(allQuestions.length === 0) {
+        // 以防萬一全出完了，重置題庫
+        allQuestions = [...usedQuestions];
+        usedQuestions = [];
+    }
+    
+    // 隨機抽題
+    const rIdx = Math.floor(Math.random() * allQuestions.length);
+    currentQuestion = allQuestions.splice(rIdx, 1)[0];
+    usedQuestions.push(currentQuestion);
+
+    // 渲染題目
+    ui.qText.textContent = currentQuestion.q;
+    
+    // 準備選項並打亂
+    let options = [{ text: currentQuestion.a, isCorrect: true }];
+    currentQuestion.w.forEach(opt => options.push({ text: opt, isCorrect: false }));
+    
+    // Fisher-Yates shuffle
+    for(let i = options.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [options[i], options[j]] = [options[j], options[i]];
+    }
+
+    ui.optionsGrid.innerHTML = '';
+    options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn';
+        btn.textContent = opt.text;
+        btn.onclick = () => handleAnswer(opt.isCorrect, btn);
+        ui.optionsGrid.appendChild(btn);
+    });
+
+    isAnswerLocked = false;
+}
+
+function handleAnswer(isCorrect, btnElement) {
+    if(isAnswerLocked) return;
+    isAnswerLocked = true;
+
+    // 鎖定所有按鈕
+    const btns = ui.optionsGrid.querySelectorAll('.option-btn');
+    btns.forEach(b => b.disabled = true);
+
+    if(isCorrect) {
+        btnElement.classList.add('correct');
+        ui.qBox.classList.add('flash-green');
+        player.stats.correctAnswers++;
+        
+        let dmg = 25;
+        // 檢查水晶
+        if(player.items.crit > 0) {
+            player.items.crit--;
+            dmg = 50;
+            const critTxt = document.createElement('div');
+            critTxt.className = 'crit-text';
+            critTxt.textContent = "CRITICAL!";
+            ui.battle.appendChild(critTxt);
+            setTimeout(()=>critTxt.remove(), 1000);
+        }
+
+        monster.hp -= dmg;
+        showDamageText(ui.monsterEntity, `-${dmg}`);
+        ui.monsterEntity.classList.add('shake');
+        
+        addCoins(5);
+        updateUI();
+
+        setTimeout(() => {
+            ui.qBox.classList.remove('flash-green');
+            ui.monsterEntity.classList.remove('shake');
+            checkBattleState();
+        }, 800);
+
+    } else {
+        btnElement.classList.add('wrong');
+        ui.qBox.classList.add('flash-red');
+        ui.playerEntity.classList.add('shake');
+        
+        // 標示正確答案
+        btns.forEach(b => {
+            if(b.textContent === currentQuestion.a) b.classList.add('correct');
+        });
+
+        player.hp -= 25;
+        showDamageText(ui.playerEntity, `-25`);
+        updateUI();
+
+        setTimeout(() => {
+            ui.qBox.classList.remove('flash-red');
+            ui.playerEntity.classList.remove('shake');
+            checkBattleState();
+        }, 2000); // 答錯停留 2 秒讓玩家看正確答案
+    }
+}
+
+function checkBattleState() {
+    if(player.hp <= 0) {
+        handleDeath();
+        return;
+    }
+    
+    if(monster.hp <= 0) {
+        // 打死怪物
+        let bonus = Math.floor(Math.random() * 31) + 20; // 20~50
+        addCoins(bonus);
+        showAlert("戰鬥勝利！", `擊敗了 ${MONSTERS[currentLevelIndex].name}，獲得額外 ${bonus} 金幣！`);
+        
+        setTimeout(() => {
+            if(currentLevelIndex === 4) {
+                // 通關
+                showWinScreen();
+            } else {
+                // 進入商店
+                updateShopButtons();
+                showScreen('shop');
+            }
+        }, 1500);
+        return;
+    }
+    
+    // 繼續下一題
+    nextQuestion();
+}
+
+function handleDeath() {
+    if(player.items.revive > 0) {
+        player.items.revive--;
+        player.hp = 1;
+        updateUI();
+        showAlert("起死回生！", "救命符發揮作用了！HP 恢復為 1 滴！");
+        setTimeout(nextQuestion, 1500);
+    } else {
+        // 如果原本就是 1 滴血 (也就是已經死過一次重來，或是剛被救活沒補血)，則 Game Over
+        // 或者只要死掉沒符，直接 Game Over？
+        // 需求：「沒救命符 → 重來該關，HP 設成 1（懲罰）」「已 HP 1 又死且無符 → Game Over」
+        // 因此我需要知道死前是不是1血。由於每次扣血25，所以正常死不會剛好是1血。
+        // 但如果他現在 HP <= 0，且發生死亡時"上限前狀態"代表他上一回合是不是被扣到1。
+        // 為了簡單，如果進入死亡判定時，身上沒有符，但「扣血前」是1，表示他是在殘血懲罰狀態下死的。
+        // 由於我們剛才是扣了25才<=0，代表他如果死前剛好是1，那死後血量就是 -24。
+        if(player.hp === -24 || player.hp === -25 && player.maxHp === 100) { 
+            // 這裡邏輯有點脆弱，改用標記
+        }
+        
+        // 實作用標記:
+        if(window._hasDiedOnceInThisLevel) {
+            showScreen('gameover');
+        } else {
+            window._hasDiedOnceInThisLevel = true;
+            player.hp = 1;
+            updateUI();
+            showAlert("重傷倒地！", "因為沒有救命符，你被怪物擊敗了。依靠意志力以 1 滴血重置本關卡，再死一次就結束了！");
+            
+            // 重置怪物血量
+            monster.hp = monster.maxHp;
+            updateUI();
+            setTimeout(nextQuestion, 2000);
+        }
+    }
+}
+
+// 每次進入新關卡，重置一次性死亡標記
+function startNextLevel() {
+    window._hasDiedOnceInThisLevel = false;
+    startLevel(currentLevelIndex + 1);
+}
+
+function showWinScreen() {
+    localStorage.setItem('cert_warrior', '1');
+    document.getElementById('win-corrects').textContent = player.stats.correctAnswers;
+    document.getElementById('win-coins').textContent = player.coins;
+    document.getElementById('win-potions').textContent = player.stats.potionsUsed;
+    showScreen('win');
+}
+
+// --- 商店與背包邏輯 ---
+function buyItem(type, cost) {
+    if(player.coins >= cost) {
+        player.coins -= cost;
+        player.items[type]++;
+        updateUI();
+        updateShopButtons();
+        
+        // 視覺回饋
+        const btn = event.target;
+        const oriText = btn.textContent;
+        btn.textContent = "已購買!";
+        btn.style.background = "var(--success)";
+        setTimeout(()=>{
+            btn.textContent = oriText;
+            btn.style.background = "";
+            updateShopButtons();
+        }, 500);
+    } else {
+        showAlert("金幣不足", "需要更多金幣才能購買此道具！");
+    }
+}
+
+function updateShopButtons() {
+    const btns = document.querySelectorAll('.buy-btn');
+    // 0: potion 30, 1: crit 40, 2: revive 80
+    if(btns[0]) btns[0].disabled = (player.coins < 30);
+    if(btns[1]) btns[1].disabled = (player.coins < 40);
+    if(btns[2]) btns[2].disabled = (player.coins < 80);
+}
+
+function openInventory() {
+    document.getElementById('inv-potion-count').textContent = player.items.potion;
+    document.getElementById('inv-crit-count').textContent = player.items.crit;
+    document.getElementById('inv-revive-count').textContent = player.items.revive;
+    
+    const btnUse = document.getElementById('btn-use-potion');
+    btnUse.disabled = (player.items.potion <= 0 || player.hp >= player.maxHp);
+    
+    document.getElementById('inventory-modal').classList.add('active');
+}
+
+function closeInventory() {
+    document.getElementById('inventory-modal').classList.remove('active');
+}
+
+function usePotion() {
+    if(player.items.potion > 0 && player.hp < player.maxHp) {
+        player.items.potion--;
+        player.stats.potionsUsed++;
+        let heal = 50;
+        player.hp = Math.min(player.maxHp, player.hp + heal);
+        
+        updateUI();
+        showDamageText(ui.playerEntity, `+${heal}`, true);
+        
+        // 更新背包UI
+        document.getElementById('inv-potion-count').textContent = player.items.potion;
+        document.getElementById('btn-use-potion').disabled = (player.items.potion <= 0 || player.hp >= player.maxHp);
+    }
+}
+
+// --- 提示框 ---
+function showAlert(title, msg) {
+    document.getElementById('alert-title').textContent = title;
+    document.getElementById('alert-msg').textContent = msg;
+    document.getElementById('alert-modal').classList.add('active');
+}
+
+function closeAlert() {
+    document.getElementById('alert-modal').classList.remove('active');
+}
+
+</script>
+</body>
+</html>
